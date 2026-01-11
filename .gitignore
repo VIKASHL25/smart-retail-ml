@@ -1,0 +1,32 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Jupyter Notebooks
+.ipynb_checkpoints/
+
+# Environments
+.env
+.venv
+env/
+venv/
+ENV/
+
+# Large Data & Models
+# GitHub block files > 100MB
+*.keras
+*.h5
+*.model
+*.pkl
+models/*.keras
+models/*.pkl
+
+
+
+# OS specific
+.DS_Store
+Thumbs.db
+
+# Images
+images/
