@@ -1,152 +1,100 @@
-# Images — Dataset assets
+# Smart Product Pricing — Amazon ML Challenge 2025
 
-This folder contains the image assets used by the Amazon product price prediction project.
+A multimodal deep learning solution that predicts product prices from **catalog text** and **product images**, built for the Amazon ML Challenge 2025.
 
-This document describes the folder layout, file naming conventions, recommended preprocessing, and quick usage notes so collaborators can reuse the images consistently.
-
-## Contents
-
-- `train/` — training images organized for model development.
-- `test/` — test images used for evaluation or inference.
-- `README.md` — this file.
-
-> Note: Images are not versioned in this repository. If you add or update image files, include a short note in the project changelog or dataset manifest.
-
-## Directory structure
-
-Expected layout inside this directory:
-
-```
-images/
-    README.md
-    train/
-        <image files>.jpg/png
-    test/
-        <image files>.jpg/png
-```
-
-If your training pipeline expects class subfolders (for classification-like workflows), create them under `train/` (e.g., `train/classA/`, `train/classB/`). The current project uses a CSV-driven lookup (`train.csv` / `test.csv`) to map product rows to image filenames.
-
-## Naming conventions
-
-- Prefer deterministic, ASCII filenames without spaces. Use underscores or hyphens as separators (e.g., `B00012345_front.jpg`).
-- Keep file extensions lowercase (`.jpg`, `.png`).
-- If you have multiple views, include a suffix (e.g., `_front`, `_side`, `_packaging`).
-
-## Recommended preprocessing
-
-Apply deterministic preprocessing before feeding images to models. Example guidelines used in this project:
-
-- Resize images to a fixed short side then center-crop, or resize directly to 224×224 for quick experiments.
-- Convert to RGB (3 channels). Drop alpha channels if present.
-- Normalize pixel values to [0, 1] or to ImageNet mean/std if using ImageNet-pretrained backbones.
-- Optional augmentations (training only): random crop, horizontal flip, random brightness/contrast, small rotation (±10°).
-
-Quick example (Python + Pillow / NumPy):
-
-```python
-from PIL import Image
-import numpy as np
-
-def load_and_preprocess(path, size=(224,224)):
-        img = Image.open(path).convert('RGB')
-        img = img.resize(size, Image.BILINEAR)
-        arr = np.asarray(img).astype('float32') / 255.0
-        return arr
-```
-
-If you use the project's notebooks (`Notebook.ipynb`) or `gpu.py`, check them for matching preprocessing pipelines so training and inference stay consistent.
-
-## How images map to tabular data
-
-The repository includes `train.csv` and `test.csv`. Each row describing a product should contain a column (often labeled `image` or `image_path`) that maps to a filename in this `images/` folder. Confirm column names in the notebook or data loading code before changing the image layout.
-
-## Performance and storage tips
-
-- Use JPEG with quality 85–92 for a balance of size and fidelity.
-- If disk IO is a bottleneck, consider converting to TFRecords, LMDB, or a cached HDF5 dataset for faster streaming during training.
-
-## Licensing and provenance
-
-Document the source and license for all images you add. If the images are scraped or derived from third-party sources, include a `DATA_LICENSE.txt` or add a short note in the root `README.md` describing allowed use and attribution requirements.
-
-## Troubleshooting
-
-- Corrupt/unsupported images: run a quick validation script to open all images and log failures before training.
-- Mixed formats: normalize extensions and color modes during ingestion.
-
-## Next steps / suggestions
-
-- Add a small `images/manifest.csv` listing filename, original source, resolution, and any manual labels or notes.
-- Optionally include a `scripts/` folder with simple helpers (e.g., `validate_images.py`, `make_manifest.py`) to automate common tasks.
+**Team:** SmartVisionAI — Mohan, Shashi, Vikas HL
 
 ---
 
-If you'd like, I can also add a small `scripts/validate_images.py` utility and an `images/manifest.csv` starter file. Tell me which you'd prefer next.
+## Problem Statement
 
-# images/ — README
+Given a product's catalog description (`catalog_content`) and its image (`image_link`), predict the product's price. This is framed as a **regression problem** on real, noisy e-commerce data — descriptions vary wildly in quality and length, and a portion of image links are broken or unreachable.
 
-Project: ML AMAZON 25000 dataset — images folder
+---
 
-## Purpose
-This README documents the images directory contents and conventions for using the image assets in training, validation, and inference.
+## Approach
 
-## Dataset summary
-- Total images: ~25,000 (see dataset manifest or parent README for exact counts).
-- Purpose: supervised classification / object recognition tasks on Amazon product images.
+We use a **multimodal fusion model** that combines a text branch and an image branch:
 
-## Directory layout
-- images/
-    - train/        — training images (one subfolder per class or flat with label file)
-    - val/          — validation images
-    - test/         — test images (optional)
-    - thumbnails/   — optional smaller previews
-    - metadata.csv  — optional CSV mapping filenames → labels / attributes
-    - README.md     — this file
-
-Adjust paths if your repository uses a different split.
-
-## Filenames & labeling
-- Filenames: descriptive or hashed (e.g., 00001234.jpg).
-- Label sources:
-    - folder-based: images/<split>/<class_name>/*.jpg — class inferred from folder name
-    - CSV-based: metadata.csv contains columns like `filename,label,split`
-- Keep filenames unique across splits or ensure metadata disambiguates.
-
-## Image format & specs
-- Common formats: JPEG (.jpg), PNG (.png)
-- Typical size: variable; common preprocessing resizes to 224×224 or 256×256 depending on model
-- Color: RGB
-
-## Class balance & metadata
-- Check metadata.csv for class counts and additional attributes (brand, category, ASIN).
-- If class imbalance exists, consider sampling, class weights, or augmentation.
-
-## Usage tips
-- Use a dataset loader that supports folder or CSV labeling (PyTorch ImageFolder, tf.data, fastai, etc.).
-- Recommended preprocessing:
-    - Resize (shorter side) → center or random crop to model input size
-    - Normalize with ImageNet mean/std if using a pretrained backbone
-    - Augment (random flip, color jitter, random crop) for training
-
-Example (PyTorch):
-```python
-from torchvision import transforms, datasets
-transform = transforms.Compose([
-        transforms.Resize(256),
-        transforms.CenterCrop(224),
-        transforms.ToTensor(),
-        transforms.Normalize(mean=[0.485,0.456,0.406], std=[0.229,0.224,0.225])
-])
-dataset = datasets.ImageFolder('images/train', transform=transform)
+```
+catalog_content ──► Tokenizer → Embedding → GlobalAveragePooling → Dense(128)
+                                               │
+                                               ▼
+image_link ───────► ResNet50 (ImageNet) → GlobalAveragePooling → Dense(256)
+                                               │
+                                               ▼
+                                   Concatenate → Dense(128) → Dropout(0.3) → Output(price)
 ```
 
-## Notes
-- Do not modify filenames referenced in metadata.csv unless you update the CSV.
-- Keep directory permissions consistent if using shared storage.
-- If images are large, consider storing derivatives (resized) to speed up training.
+**Text pipeline:** Tokenization + padding (vocab size 10,000, max sequence length 50) → Embedding (dim 128) → GlobalAveragePooling1D → Dense(128, relu).
 
-## License & citation
-- See parent project README or metadata for license and citation information. Respect data usage and privacy constraints.
+**Image pipeline:** Images resized to 224×224 and passed through a fine-tuned ResNet50 (ImageNet weights) → Dense(256, relu) → Dropout(0.3). Product images that failed to download or load are substituted with a zero array so the pipeline doesn't break on missing data.
 
-If you need a custom README variant (flat CSV labels, class list, or example scripts), specify the desired prototype.
+**Fusion:** The text and image representations are concatenated, passed through Dense(128, relu) → Dropout(0.3), and mapped to a single output neuron for price.
+
+**Key preprocessing decision:** Prices are heavily right-skewed, so we apply a `log1p` transform before training and invert it (`expm1`) on predictions — this stabilized training considerably compared to predicting raw price.
+
+Training used MSE loss, Adam optimizer (lr = 1e-4), and EarlyStopping (patience = 5, monitored on validation loss).
+
+---
+
+## Results
+
+Evaluated on a held-out test set of 5,000 samples:
+
+| Metric | Value |
+|---|---|
+| R² Score | 0.58 |
+| SMAPE | 36% |
+
+These numbers reflect a genuinely hard problem — price is influenced by factors (brand reputation, seller, promotions) that aren't fully captured by text and images alone, so we treat this as a solid baseline rather than a finished product.
+
+---
+
+## Repository Structure
+
+```
+amazon-ml-2025/
+├── data/
+│   ├── dataset/                     # sample train/test CSVs
+│   └── predicted_prices_test.csv    # model predictions on test set
+├── docs/
+│   └── ML_Challenge_2025_Report.md  # full write-up: methodology, EDA, results
+├── notebooks/
+│   └── Notebook.ipynb               # end-to-end pipeline: data prep → training → evaluation
+└── README.md
+```
+
+---
+
+## Setup
+
+```bash
+git clone https://github.com/VIKASHL25/amazon-ml-2025.git
+cd amazon-ml-2025
+pip install -r requirements.txt
+```
+
+
+
+## Usage
+
+1. Place `train.csv` and `test.csv` (columns: `sample_id`, `catalog_content`, `image_link`, `price`) in the project root.
+2. Run `notebooks/Notebook.ipynb` top to bottom. It will:
+   - Download product images into `images/train/` and `images/test/`
+   - Tokenize and pad catalog text
+   - Train the fusion model
+   - Evaluate on the test set and save predictions to `predicted_prices_test.csv`
+
+---
+
+## What We'd Improve With More Time
+
+- Cross-validate rather than rely on a single train/test split
+- Try additional image backbones (EfficientNet) and compare against ResNet50
+- Use a proper text encoder (pretrained embeddings or a small transformer) instead of a trained-from-scratch embedding layer
+- Log and report the number of failed image downloads, since these currently fall back silently to zero arrays
+- Add ablations: text-only vs image-only vs fused, to quantify how much each modality actually contributes
+
+---
+
